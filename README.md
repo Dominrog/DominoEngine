@@ -67,9 +67,6 @@ The engines core systems:
 - **PhysicsSystem**
   Uses Jolt for physics.
 
-- **UISystem**
-  Provides the ImGui scene and object creation menus during runtime.
-
 ---
 
 ## Components
@@ -102,20 +99,9 @@ The engines core components:
 
 ---
 
-## Importing mesh data
-
-Meshes can be loaded from glTF 2.0 binary files (`.glb`).  
-To import a mesh, create a `MeshLoader` instance (usually already provided by the engine itself) and call:
-
-```cpp
-mesh_loader.importMesh("path/to/model.glb")
-```
-
----
-
 ## Scenes and runtime editor
 
-Launch `demo` from the build directory. The engine starts with an empty registry. Load an existing scene or create entities in the editor. Press F1 to switch between editor and game input.
+The engine starts with an empty registry. Load an existing scene or create entities in the editor. Press F1 to switch between editor and game input.
 
 The editor uses its own camera. Hold the right mouse button over the 3D viewport to look around and use WASD to fly. The editor camera is independent of the scene and is available even when no scene is loaded. The XZ grid shows the red X axis and blue Z axis at ground level in editor mode.
 
@@ -127,11 +113,7 @@ Physics and Lua callbacks are paused in editor mode. Press F1 to resume simulati
 
 Scenes contain entity IDs, names, the active camera and their component data. Mesh geometry is stored in the scene. Shader and Lua files are referenced by their paths, relative to the engine's working directory when using relative paths. OpenGL handles, Jolt bodies and Lua states are recreated when loading a scene.
 
-## Demo game - Cargo Push
-
-Load `scenes/CargoPush.json` through the Scene menu and press F1 to play. Move the blue player with **WASD** and push all three orange physics crates into the green delivery bay. The three progress markers turn green as crates are delivered. A green trophy appears when all three are in the bay and the game is won.
-
-Press F1 to return to the editor and reload CargoPush.json to restart. The scene uses the existing camera, mesh, shader, collider, rigid body and Lua script components. Its gameplay logic is in `ecs/scripts/CargoPush.lua`.
+---
 
 ## Building (Windows, GCC/MinGW)
 
