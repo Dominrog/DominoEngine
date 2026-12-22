@@ -17,12 +17,16 @@
 #include "engine.h"
 #include "ShaderObject.h"
 #include "CameraSystem.h"
+#include "EditorCameraSystem.h"
+#include "EditorGrid.h"
 #include "InputSystem.h"
 #include "InputState.h"
 #include "TransformSystem.h"
 #include "RenderSystem.h"
 #include "ScriptSystem.h"
 #include "PhysicsSystem.h"
+#include "UISystem.h"
+#include <filesystem>
 #include "camera.h"
 #include "settings.h"
 #include "utils.h"
@@ -48,18 +52,25 @@ struct Engine {
 	Registry registry;
 	InputSystem input;
 	InputState input_state;
-  CameraSystem camera;
-  TransformSystem transform;
-  RenderSystem render;
-  ScriptSystem script;
-  PhysicsSystem physics;
-  MeshLoader mesh_loader;
+	CameraSystem camera;
+	EditorCameraSystem editorCamera;
+	EditorGrid editorGrid;
+	TransformSystem transform;
+	RenderSystem render;
+	ScriptSystem script;
+	PhysicsSystem physics;
+	MeshLoader mesh_loader;
+	UISystem ui;
 
-  GLFWwindow* window;
-  double mouse_x, mouse_y;
-  Entity camera_entity;
+	GLFWwindow* window;
+	double mouse_x, mouse_y;
+	Entity camera_entity = 0;
 
 	void init();
 	void run();
 	void close();
+	void saveScene(const std::filesystem::path& path);
+	void loadScene(const std::filesystem::path& path);
+	void prepareEntity(Registry& scene, Entity entity);
+	void removeEntity(Entity entity);
 };

@@ -90,20 +90,25 @@ Mesh MeshLoader::importMesh(const std::string& path)
     return mesh;
 
   int sceneIndex = model.defaultScene >= 0 ? model.defaultScene : 0;
+  if (sceneIndex >= model.scenes.size()) return mesh;
   const auto& scene = model.scenes[sceneIndex];
 
   for (int nodeIndex : scene.nodes) {
+    if (nodeIndex < 0 || nodeIndex >= model.nodes.size()) continue;
     const auto& node = model.nodes[nodeIndex];
-    if (node.mesh < 0) continue;
+    if (node.mesh < 0 || node.mesh >= model.meshes.size()) continue;
 
     const auto& gltfMesh = model.meshes[node.mesh];
+    if (gltfMesh.primitives.empty()) continue;
     const auto& prim = gltfMesh.primitives[0];
+    if (!prim.attributes.contains("POSITION")) continue;
 
     importVertices(model, prim, mesh.vertices);
     importIndices(model, prim, mesh.indices);
 
     mesh.index_count = static_cast<unsigned int>(mesh.indices.size());
     mesh.is_imported = true;
+    mesh.sourcePath = path;
     break;
   }
 

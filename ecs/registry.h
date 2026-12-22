@@ -5,6 +5,11 @@
 #include <memory>
 #include <typeindex>
 #include <cstdint>
+#include <string>
+#include <tuple>
+#include <limits>
+#include <stdexcept>
+#include "json.hpp"
 
 using Entity = uint32_t;
 
@@ -15,17 +20,56 @@ private:
 	std::unordered_map<std::type_index, std::unordered_map<Entity, std::shared_ptr<void>>> components;
 
 public:
-	std::unordered_map<std::string, int> entities;
+	std::unordered_map<std::string, Entity> entities;
 
 	Entity createEntity(std::string name = "Entity") { 
-		int id = next_id++;
+		if (next_id == std::numeric_limits<Entity>::max()) throw std::runtime_error("Entity ID limit reached");
+		Entity id = next_id++;
 		std::string n;
 
 		if (name == "Entity") n = "Entity_" + std::to_string(id);
 		else n = name;
 
+		while (entities.count(n)) n += "_" + std::to_string(id);
 		entities.insert({n, id});
 		return id; 
+	}
+
+	Entity restoreEntity(const std::string& name, Entity id)
+	{
+		if (name.empty() || entities.count(name) || id == 0 || id == std::numeric_limits<Entity>::max())
+			throw std::runtime_error("Invalid scene entity: " + name);
+		for (const auto& [existingName, existingId] : entities) {
+			if (existingId == id) throw std::runtime_error("Duplicate entity ID in scene");
+		}
+		entities.emplace(name, id);
+		if (id >= next_id) next_id = id + 1;
+		return id;
+	}
+
+	void destroyEntity(Entity e)
+	{
+		for (auto& [type, storage] : components) storage.erase(e);
+		for (auto it = entities.begin(); it != entities.end(); ++it) {
+			if (it->second == e) {
+				entities.erase(it);
+				break;
+			}
+		}
+	}
+
+	bool exists(Entity e) const
+	{
+		for (const auto& [name, id] : entities)
+			if (id == e) return true;
+		return false;
+	}
+
+	template<typename T>
+	void removeComponent(Entity e)
+	{
+		auto it = components.find(std::type_index(typeid(T)));
+		if (it != components.end()) it->second.erase(e);
 	}
 
 	// adds a component to an entity

@@ -1,6 +1,7 @@
 #include "ShaderObject.h"
 
 ShaderObject::ShaderObject(const char* vertexPath, const char* fragmentPath)
+  : vertexPath(vertexPath), fragmentPath(fragmentPath)
 {
   std::string vertexCode;
   std::string fragmentCode;
@@ -78,6 +79,11 @@ ShaderObject::ShaderObject(const char* vertexPath, const char* fragmentPath)
 void ShaderObject::use()
 {
   glUseProgram(ID);
+}
+
+void ShaderObject::setVec2(const std::string &name, float x, float y) const
+{
+  glUniform2f(glGetUniformLocation(ID, name.c_str()), x, y);
 }
 
 void ShaderObject::setBool(const std::string &name, bool value) const

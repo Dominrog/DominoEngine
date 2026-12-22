@@ -1,4 +1,6 @@
 #include "engine.h"
+#include "SceneSerializer.h"
+#include <stdexcept>
 
 void Engine::init()
 {
@@ -24,8 +26,7 @@ void Engine::init()
   glfwSetCursorPosCallback(window, mouse_callback);
   glfwSetScrollCallback(window, scroll_callback);
 
-  //glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-  glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+  glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
 
   if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
   {
@@ -37,6 +38,8 @@ void Engine::init()
   ImGui::CreateContext();
   ImGuiIO& io = ImGui::GetIO();
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  io.IniFilename = nullptr;
+  ui.init();
 
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   ImGui_ImplOpenGL3_Init();
@@ -47,7 +50,13 @@ void Engine::init()
   glCullFace(GL_BACK);  
   glfwSwapInterval(0);
 
+  editorGrid.init();
+
   physics.init();
+  physics.setPaused(ui.isEditorMode());
+  script.setRegistry(&registry);
+  script.setInputState(&input_state);
+  script.setPhysics(&physics.getBodyInterface());
 
 }
 
@@ -55,10 +64,7 @@ void Engine::run()
 {
 	//----------------------START------------------------
 
-  script.setRegistry(&registry);
-  script.setInputState(&input_state);
-  script.setPhysics(&physics.getBodyInterface());
-  script.start(registry);
+  bool wasPlaying = false;
 
   //----------------------------------------------------
   
@@ -83,11 +89,45 @@ void Engine::run()
     //----------------------UPDATE------------------------
 
     input.update(input_state, registry, delta_time, window);
-    camera.update(registry);
+    ui.updateInput(window, input_state);
+    const bool playing = !ui.isEditorMode();
+    physics.setPaused(!playing);
+    if (playing && !wasPlaying) script.start(registry);
+    wasPlaying = playing;
+
+    // Reserve room for the editor panels in the OpenGL viewport.
+    int framebufferWidth, framebufferHeight;
+    glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+    const float windowWidth = ImGui::GetMainViewport()->Size.x;
+    const auto panels = ui.panelWidths(windowWidth);
+    const float scale = windowWidth > 0.0f ? framebufferWidth / windowWidth : 1.0f;
+    const int left = static_cast<int>(panels.x * scale);
+    const int right = static_cast<int>(panels.y * scale);
+    const int sceneWidth = framebufferWidth - left - right;
+    glViewport(left, 0, sceneWidth, framebufferHeight);
+
+    const float aspect = sceneWidth > 0 && framebufferHeight > 0
+        ? static_cast<float>(sceneWidth) / framebufferHeight : 1.0f;
+    const float windowHeight = ImGui::GetMainViewport()->Size.y;
+    const bool viewportHovered = mouse_x >= panels.x && mouse_x < windowWidth - panels.y &&
+        mouse_y >= 0.0 && mouse_y < windowHeight && !ImGui::GetIO().WantCaptureMouse;
+    editorCamera.update(window, input_state, !playing, viewportHovered, delta_time, aspect);
+
+    ImGuiIO& io = ImGui::GetIO();
+    if (editorCamera.isNavigating()) io.ConfigFlags |= ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoKeyboard;
+    else io.ConfigFlags &= ~(ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoKeyboard);
+
+    if (framebufferWidth > 0 && framebufferHeight > 0)
+        camera.update(registry, static_cast<float>(framebufferWidth) / framebufferHeight);
     physics.update(registry, delta_time);
     transform.update(registry, delta_time);
-    render.update(registry, camera_entity);
-    script.update(registry, delta_time);
+    if (playing) render.update(registry, camera_entity);
+    else {
+      render.update(registry, editorCamera.getCamera());
+      editorGrid.render(editorCamera.getCamera(), editorCamera.getPosition());
+    }
+    if (playing) script.update(registry, delta_time);
+    ui.update(*this);
 
     //----------------------RESET-MOUSE-------------------
 
@@ -97,18 +137,6 @@ void Engine::run()
 
     //----------------------------------------------------
     
-    ImGui::SetNextWindowSize(ImVec2(350, 250), ImGuiCond_Once);
-    ImGui::Begin("Engine Info");
-
-    ImGui::GetIO().FontGlobalScale = 3.0f;
-    ImGui::Text("FPS: %i", global_fps);
-
-    ImGui::Text("X: %f", registry.get<Transform>(camera_entity).position.x);
-    ImGui::Text("Y: %f", registry.get<Transform>(camera_entity).position.y);
-    ImGui::Text("Z: %f", registry.get<Transform>(camera_entity).position.z);
-
-    ImGui::End();
-
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
@@ -120,12 +148,73 @@ void Engine::run()
 
 void Engine::close()
 {
+	script.stop(registry);
+	for (Entity e : registry.view<Mesh>()) render.release(registry.get<Mesh>(e));
+	render.shutdown();
+	physics.shutdown(registry);
+	editorGrid.shutdown();
+	registry = Registry{};
+
 	ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
   ImGui::DestroyContext();
 
   lua_setPhysics(nullptr);
-  physics.shutdown(registry);
   
   glfwTerminate();
+}
+
+void Engine::saveScene(const std::filesystem::path& path)
+{
+  SceneSerializer::save(registry, camera_entity, path);
+}
+
+void Engine::prepareEntity(Registry& scene, Entity entity)
+{
+  if (scene.has<Camera>(entity) && !scene.has<Transform>(entity))
+    throw std::runtime_error("Camera requires a Transform");
+  if (scene.has<Mesh>(entity)) render.validateMesh(scene.get<Mesh>(entity));
+  if (scene.has<Shader>(entity)) render.prepare(scene.get<Shader>(entity));
+  if (scene.has<Material>(entity)) render.prepare(scene.get<Material>(entity));
+  if (scene.has<Collider>(entity)) physics.createShape(scene, entity);
+  if (scene.has<RigidBody>(entity)) {
+    if (!scene.has<Collider>(entity) || !scene.has<Transform>(entity))
+      throw std::runtime_error("RigidBody requires a Collider and Transform");
+    physics.createBody(scene, entity);
+  }
+  if (scene.has<Script>(entity)) script.validate(scene.get<Script>(entity));
+}
+
+void Engine::removeEntity(Entity entity)
+{
+  if (registry.has<Script>(entity)) script.stop(registry, entity);
+  if (registry.has<RigidBody>(entity)) physics.removeBody(registry, entity);
+  if (registry.has<Mesh>(entity)) render.release(registry.get<Mesh>(entity));
+  registry.destroyEntity(entity);
+  if (camera_entity == entity) {
+    auto cameras = registry.view<Camera, Transform>();
+    camera_entity = cameras.empty() ? 0 : cameras.front();
+  }
+}
+
+void Engine::loadScene(const std::filesystem::path& path)
+{
+  Entity newCamera = 0;
+  Registry newScene = SceneSerializer::load(path, newCamera);
+
+  try {
+    for (const auto& [name, id] : newScene.entities) prepareEntity(newScene, id);
+  } catch (...) {
+    for (auto entity : newScene.view<RigidBody>()) physics.removeBody(newScene, entity);
+    throw;
+  }
+
+  script.stop(registry);
+  for (auto entity : registry.view<RigidBody>()) physics.removeBody(registry, entity);
+  for (auto entity : registry.view<Mesh>()) render.release(registry.get<Mesh>(entity));
+
+  registry = std::move(newScene);
+  camera_entity = newCamera;
+  ui.clearSelection();
+  if (!ui.isEditorMode()) script.start(registry);
 }

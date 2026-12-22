@@ -67,6 +67,9 @@ The engines core systems:
 - **PhysicsSystem**
   Uses Jolt for physics.
 
+- **UISystem**
+  Provides the ImGui scene and object creation menus during runtime.
+
 ---
 
 ## Components
@@ -110,6 +113,39 @@ mesh_loader.importMesh("path/to/model.glb")
 
 ---
 
+## Scenes and runtime editor
+
+Launch `demo` from the build directory. The engine starts with an empty registry. Load an existing scene or create entities in the editor. Press F1 to switch between editor and game input.
+
+The editor uses its own camera. Hold the right mouse button over the 3D viewport to look around and use WASD to fly. The editor camera is independent of the scene and is available even when no scene is loaded. The XZ grid shows the red X axis and blue Z axis at ground level in editor mode.
+
+- **Scene** (left panel) allows saving or loading a JSON scene. On Windows, the native file dialogs open in the project's `scenes` folder. You can also select the active camera.
+- **Create Object** (left panel) creates empty entities, mesh objects or cameras with a transform and optional collider, rigid body and Lua script. On Windows, the Mesh and Lua Script file dialogs open in `resources` and `ecs/scripts`, respectively.
+- **Inspector** (right panel) opens when an entity is selected in the scene list. Edit components, add missing components or delete the entity. Collider dimensions are configured separately from the visual transform scale.
+
+Physics and Lua callbacks are paused in editor mode. Press F1 to resume simulation and script updates using the current scene state. Newly added or replaced scripts start on entering game mode.
+
+Scenes contain entity IDs, names, the active camera and their component data. Mesh geometry is stored in the scene. Shader and Lua files are referenced by their paths, relative to the engine's working directory when using relative paths. OpenGL handles, Jolt bodies and Lua states are recreated when loading a scene.
+
+## Demo game - Cargo Push
+
+Load `scenes/CargoPush.json` through the Scene menu and press F1 to play. Move the blue player with **WASD** and push all three orange physics crates into the green delivery bay. The three progress markers turn green as crates are delivered. A green trophy appears when all three are in the bay and the game is won.
+
+Press F1 to return to the editor and reload CargoPush.json to restart. The scene uses the existing camera, mesh, shader, collider, rigid body and Lua script components. Its gameplay logic is in `ecs/scripts/CargoPush.lua`.
+
+## Building (Windows, GCC/MinGW)
+
+With GCC, G++, CMake and MinGW Makefiles available on PATH, run:
+
+```sh
+cmake --preset mingw
+cmake --build --preset mingw
+```
+
+The Release build produces `build/demo.exe` with GLFW, Jolt, Lua and the compiler runtime linked statically. CMake intermediates are stored in `.cmake-build/`. Launch the executable from the `build` directory so it can access the project's resources, shaders, scripts and scenes.
+
+---
+
 ## Work in progress
 
 ### high priority
@@ -118,10 +154,6 @@ mesh_loader.importMesh("path/to/model.glb")
 ### low priority
 
 - add material component allowing to add a color and a texture to the mesh
-
-- a savefile to save scenes
-
-- gui implementation to create entities and components during runtime in the engine
 
 ## Issues
 

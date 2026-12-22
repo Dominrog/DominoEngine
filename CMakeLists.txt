@@ -65,18 +65,25 @@ set(SRC_FILES
     src/LuaBindings.cpp
     src/tinygltf_impl.cpp
     src/MeshLoader.cpp
+    src/SceneSerializer.cpp
 
     ecs/systems/CameraSystem.cpp
+    ecs/systems/EditorCameraSystem.cpp
+    ecs/systems/EditorGrid.cpp
     ecs/systems/InputSystem.cpp
     ecs/systems/RenderSystem.cpp
+    ecs/systems/ShadowMap.cpp
     ecs/systems/TransformSystem.cpp
     ecs/systems/ScriptSystem.cpp
     ecs/systems/PhysicsSystem.cpp
+    ecs/systems/UISystem.cpp
+    ecs/systems/Inspector.cpp
 
     "${IMGUI_DIR}/imgui.cpp"
     "${IMGUI_DIR}/imgui_draw.cpp"
     "${IMGUI_DIR}/imgui_widgets.cpp"
     "${IMGUI_DIR}/imgui_tables.cpp"
+    "${IMGUI_DIR}/misc/cpp/imgui_stdlib.cpp"
     "${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp"
     "${IMGUI_DIR}/backends/imgui_impl_glfw.cpp"
 )
@@ -86,6 +93,10 @@ file(GLOB SCRIPT_SOURCES CONFIGURE_DEPENDS
 )
 
 add_executable(demo ${SRC_FILES} ${SCRIPT_SOURCES})
+
+set_target_properties(demo PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/build"
+)
 
 target_include_directories(demo PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -106,32 +117,32 @@ target_link_libraries(demo PRIVATE
 # --------------------------------------------------
 
 if(WIN32)
-    set(GLFW_DIR "${EXTERN_DIR}/glfw-3.4")
-    set(GLFW_DLL "${GLFW_DIR}/build/src/glfw3.dll")
-
-    add_library(glfw_external SHARED IMPORTED)
-
-    set_target_properties(glfw_external PROPERTIES
-        IMPORTED_IMPLIB
-            "${GLFW_DIR}/build/src/libglfw3dll.a"
-        IMPORTED_LOCATION
-            "${GLFW_DLL}"
-        INTERFACE_INCLUDE_DIRECTORIES
-            "${GLFW_DIR}/include"
+    target_sources(demo PRIVATE src/FileDialog.cpp)
+    set_source_files_properties(src/FileDialog.cpp PROPERTIES
+        COMPILE_DEFINITIONS "DOMINO_PROJECT_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}\""
     )
+
+    set(GLFW_DIR "${EXTERN_DIR}/glfw-3.4")
+    set(GLFW_LIBRARY_TYPE STATIC CACHE STRING "" FORCE)
+    set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+    set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${GLFW_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/glfw" EXCLUDE_FROM_ALL)
 
     target_link_libraries(demo PRIVATE
-        glfw_external
+        glfw
         opengl32
         gdi32
+        ole32
+        shell32
+        uuid
     )
 
-    add_custom_command(TARGET demo POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${GLFW_DLL}"
-            "$<TARGET_FILE_DIR:demo>"
-        VERBATIM
-    )
+    if(MINGW)
+        target_link_options(demo PRIVATE -static -static-libgcc -static-libstdc++
+            "$<$<CONFIG:Release>:-s>")
+    endif()
 
 elseif(UNIX)
     find_package(OpenGL REQUIRED)

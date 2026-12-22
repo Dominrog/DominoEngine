@@ -11,5 +11,6 @@
 
 struct CameraSystem 
 {
-  void update(Registry& registry);
+  void update(Registry& registry, float aspectRatio = (float)SCR_WIDTH / (float)SCR_HEIGHT);
+  static void update(Camera& camera, const glm::vec3& position, float aspectRatio);
 };

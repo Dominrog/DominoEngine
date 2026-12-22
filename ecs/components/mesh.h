@@ -18,6 +18,9 @@ struct Mesh
 	unsigned int index_count = 0;
 
 	bool is_imported = false;
+	std::string sourcePath;
 	std::vector<Vertex> vertices;
 	std::vector<unsigned int> indices;
+	glm::vec3 boundsMin{0.0f};
+	glm::vec3 boundsMax{0.0f};
 };
